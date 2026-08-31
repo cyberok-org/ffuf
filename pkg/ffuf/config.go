@@ -68,6 +68,9 @@ type Config struct {
 	Http2                     bool                  `json:"http2"`
 	ClientCert                string                `json:"client-cert"`
 	ClientKey                 string                `json:"client-key"`
+
+	DumpResp bool
+	DumpReq  bool
 }
 
 type InputProviderConfig struct {
