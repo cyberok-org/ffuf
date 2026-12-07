@@ -25,6 +25,7 @@ type Config struct {
 	Extensions                []string              `json:"extensions"`
 	FilterMode                string                `json:"fmode"`
 	FollowRedirects           bool                  `json:"follow_redirects"`
+	RecordRedirectChain       bool                  `json:"-"`
 	Headers                   map[string]string     `json:"headers"`
 	IgnoreBody                bool                  `json:"ignorebody"`
 	IgnoreWordlistComments    bool                  `json:"ignore_wordlist_comments"`

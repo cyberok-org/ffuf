@@ -22,6 +22,13 @@ type Response struct {
 	ScraperData   map[string][]string
 	Duration      time.Duration
 	Timestamp     time.Time
+	RedirectChain []RedirectHop
+}
+
+// RedirectHop describes one response in a redirect chain, including the final response.
+type RedirectHop struct {
+	URL        string
+	StatusCode int
 }
 
 // GetRedirectLocation returns the redirect location for a 3xx redirect HTTP response
