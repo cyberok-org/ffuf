@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -121,5 +122,58 @@ func TestExecute_NormalResponseUnaffected(t *testing.T) {
 	}
 	if !bytes.Equal(resp.Data, body) {
 		t.Fatalf("body = %q, want %q", resp.Data, body)
+	}
+}
+
+func TestExecute_RedirectChain(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/start":
+			http.Redirect(w, r, "/middle", http.StatusMovedPermanently)
+		case "/middle":
+			w.Header().Set("Location", "final?via=redirect")
+			w.WriteHeader(http.StatusFound)
+		case "/final":
+			_, _ = w.Write([]byte("final"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	want := []ffuf.RedirectHop{
+		{URL: srv.URL + "/start", StatusCode: http.StatusMovedPermanently},
+		{URL: srv.URL + "/middle", StatusCode: http.StatusFound},
+		{URL: srv.URL + "/final?via=redirect", StatusCode: http.StatusOK},
+	}
+	tests := []struct {
+		name   string
+		record bool
+		chain  []ffuf.RedirectHop
+	}{
+		{name: "disabled"},
+		{name: "enabled", record: true, chain: want},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			conf := ffuf.NewConfig(ctx, cancel)
+			conf.Url = srv.URL + "/start"
+			conf.FollowRedirects = true
+			conf.RecordRedirectChain = tt.record
+			req := ffuf.NewRequest(&conf)
+
+			resp, err := NewSimpleRunner(&conf, false).Execute(&req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.StatusCode != http.StatusOK || string(resp.Data) != "final" {
+				t.Fatalf("final response = %d %q", resp.StatusCode, resp.Data)
+			}
+			if !reflect.DeepEqual(resp.RedirectChain, tt.chain) {
+				t.Errorf("RedirectChain = %+v, want %+v", resp.RedirectChain, tt.chain)
+			}
+		})
 	}
 }

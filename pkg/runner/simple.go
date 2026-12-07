@@ -160,6 +160,9 @@ func (r *SimpleRunner) Execute(req *ffuf.Request) (ffuf.Response, error) {
 
 	resp := ffuf.NewResponse(httpresp, req)
 	defer httpresp.Body.Close()
+	if r.config.RecordRedirectChain {
+		resp.RedirectChain = redirectChain(httpresp)
+	}
 
 	// Check if we should download the resource or not
 	size, err := strconv.Atoi(httpresp.Header.Get("Content-Length"))
@@ -213,6 +216,26 @@ func (r *SimpleRunner) Execute(req *ffuf.Request) (ffuf.Response, error) {
 	resp.Timestamp = start.Add(firstByteTime)
 
 	return resp, nil
+}
+
+func redirectChain(resp *http.Response) []ffuf.RedirectHop {
+	if resp.Request == nil || resp.Request.Response == nil {
+		return nil
+	}
+
+	// net/http links each redirect request to the response that triggered it.
+	var chain []ffuf.RedirectHop
+	for resp != nil && resp.Request != nil {
+		chain = append(chain, ffuf.RedirectHop{
+			URL:        resp.Request.URL.String(),
+			StatusCode: resp.StatusCode,
+		})
+		resp = resp.Request.Response
+	}
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	return chain
 }
 
 func (r *SimpleRunner) Dump(req *ffuf.Request) ([]byte, error) {
